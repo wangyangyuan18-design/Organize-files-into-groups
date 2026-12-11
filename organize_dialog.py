@@ -33,6 +33,7 @@ LAYER_SPECS = [
     ("commercial", "Commercial", False),
     ("hospitals", "Hospitals", False),
     ("institution", "Institution", False),
+    ("offices", "Offices", False),
 ]
 
 
