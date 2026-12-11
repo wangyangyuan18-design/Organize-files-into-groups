@@ -27,7 +27,7 @@ CORE_KEYS = (
     "sub_boundary",
     "distribution_cable",
 )
-HOME_KEYS = ("sdus", "mdus", "church", "commercial", "hospitals", "institution")
+HOME_KEYS = ("sdus", "mdus", "church", "commercial", "hospitals", "institution", "offices")
 ALL_KEYS = CORE_KEYS + HOME_KEYS
 LAYER_LABELS = {
     "hub": "HUB BOX",
@@ -41,6 +41,7 @@ LAYER_LABELS = {
     "commercial": "Commercial",
     "hospitals": "Hospitals",
     "institution": "Institution",
+    "offices": "Offices",
 }
 
 
