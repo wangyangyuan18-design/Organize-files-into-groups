@@ -98,6 +98,62 @@ def _collect_matching_features(layer, hub_name):
     return matches
 
 
+def _collect_hub_boundary_features(boundary_layer, hub_name, hub_feature, hub_layer):
+    """
+    Find the HUB's boundary polygons.
+
+    Prefer the boundary Name field. If names do not match (or the field is
+    absent), fall back to the polygon(s) intersecting the HUB BOX point.
+    This prevents all HOMES PASS exports from silently becoming empty merely
+    because the boundary naming convention differs from the HUB point name.
+    """
+    field_name = _name_field(boundary_layer)
+    named_matches = []
+    for feature in boundary_layer.getFeatures():
+        if field_name and _name_matches(feature[field_name], hub_name):
+            if (
+                feature.hasGeometry()
+                and not feature.geometry().isNull()
+                and not feature.geometry().isEmpty()
+            ):
+                named_matches.append(QgsFeature(feature))
+    if named_matches:
+        return named_matches, "Name"
+
+    if (
+        not hub_feature.hasGeometry()
+        or hub_feature.geometry().isNull()
+        or hub_feature.geometry().isEmpty()
+    ):
+        return [], "无匹配 Name，且 HUB BOX 点没有有效几何"
+
+    point_geometry = QgsGeometry(hub_feature.geometry())
+    if hub_layer.crs() != boundary_layer.crs():
+        transform = QgsCoordinateTransform(
+            hub_layer.crs(), boundary_layer.crs(), QgsProject.instance()
+        )
+        try:
+            point_geometry.transform(transform)
+        except Exception as exc:
+            return [], "HUB BOX 点坐标转换失败：{}".format(exc)
+
+    spatial_matches = []
+    for feature in boundary_layer.getFeatures():
+        if (
+            not feature.hasGeometry()
+            or feature.geometry().isNull()
+            or feature.geometry().isEmpty()
+        ):
+            continue
+        try:
+            if feature.geometry().intersects(point_geometry):
+                spatial_matches.append(QgsFeature(feature))
+        except Exception:
+            continue
+
+    return spatial_matches, "HUB BOX 点空间回退" if spatial_matches else "未找到包含/相交 HUB BOX 点的边界"
+
+
 def _collect_hub_features(layer):
     field_name = _name_field(layer)
     if not field_name:
@@ -556,12 +612,25 @@ class HubBoxOrganizer:
                 output_by_key = {}
                 source_by_key = dict(self.selected_layers)
 
-                # Boundary features are collected once and reused for the six home layers.
+                # Resolve the HUB boundary once and reuse it for all seven HOMES PASS layers.
                 boundary_layer = self.selected_layers.get("hub_boundary")
                 boundary_features = []
                 if boundary_layer:
                     try:
-                        boundary_features = _collect_matching_features(boundary_layer, hub_name)
+                        boundary_features, boundary_match_method = _collect_hub_boundary_features(
+                            boundary_layer, hub_name, hub_feature, hub_layer
+                        )
+                        self.report_lines.append(
+                            "{} | HUB BOX Boundary | 匹配方式：{} | 边界数：{}".format(
+                                hub_name, boundary_match_method, len(boundary_features)
+                            )
+                        )
+                        if not boundary_features:
+                            self.errors.append(
+                                "{} / HUB BOX Boundary：{}".format(
+                                    hub_name, boundary_match_method
+                                )
+                            )
                     except Exception as exc:
                         self.errors.append(
                             "{} / HUB BOX Boundary：{}".format(hub_name, exc)
